@@ -13,7 +13,7 @@
     "skipLibCheck": true,
     "noFallthroughCasesInSwitch": true,
     "paths": {
-      "@/*": ["./*"],
+      "@/*": ["./src/mainview/*"],
       "electrobun": ["./.hutch/devkit/api/sdks/main/index.ts"],
       "electrobun/main": ["./.hutch/devkit/api/sdks/main/index.ts"],
       "electrobun/main/updater": ["./.hutch/devkit/api/sdks/main/entries/updater.ts"],
@@ -21,13 +21,6 @@
     },
     "types": ["bun"]
   },
-  "include": [
-    "src",
-    "components",
-    "lib",
-    "vite.config.ts",
-    "electrobun.config.ts",
-    "hutch.config.ts"
-  ],
+  "include": ["src", "vite.config.ts", "electrobun.config.ts", "hutch.config.ts"],
   "exclude": ["node_modules", "dist", "build", "artifacts", ".hutch"]
 }

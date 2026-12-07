@@ -63,12 +63,16 @@ export function startBackendServer(options: {
   staticDirectory: string;
   handlers: BunRequestHandlers;
   accessToken?: string;
+  development?: boolean;
 }) {
   if (!/^\d{6}$/.test(options.pin)) throw new Error("PIN must contain exactly six digits");
   const sockets = new Set<ServerWebSocket<SocketData>>();
   const attempts = new Map<string, { count: number; until: number }>();
   let globalAttempts = { count: 0, until: 0 };
   const pin = Buffer.from(options.pin);
+  const corsHeaders: Record<string, string> = options.development
+    ? { "Access-Control-Allow-Origin": "*" }
+    : {};
 
   function authenticate(ip: string, candidate: unknown) {
     const now = Date.now();
@@ -96,8 +100,19 @@ export function startBackendServer(options: {
     maxRequestBodySize: 1024,
     async fetch(request, server) {
       const url = new URL(request.url);
+      if (options.development && request.method === "OPTIONS") {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            ...corsHeaders,
+            "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+            "Access-Control-Allow-Headers": "*",
+          },
+        });
+      }
       if (url.pathname === "/ws") {
-        if (sockets.size >= 64) return new Response("Too many connections", { status: 503 });
+        if (sockets.size >= 64)
+          return new Response("Too many connections", { status: 503, headers: corsHeaders });
         const data: SocketData = {
           authenticated: false,
           ip: server.requestIP(request)?.address ?? "unknown",
@@ -105,10 +120,10 @@ export function startBackendServer(options: {
           inFlight: 0,
         };
         if (server.upgrade(request, { data })) return;
-        return new Response("WebSocket required", { status: 426 });
+        return new Response("WebSocket required", { status: 426, headers: corsHeaders });
       }
       if (request.method !== "GET" && request.method !== "HEAD")
-        return new Response("Method not allowed", { status: 405 });
+        return new Response("Method not allowed", { status: 405, headers: corsHeaders });
       // Resolve symlinks too: static serving must never expose files outside the webview bundle.
       try {
         const root = await realpath(options.staticDirectory);
@@ -116,11 +131,13 @@ export function startBackendServer(options: {
         const file = await realpath(resolve(root, path === "/" ? "index.html" : `.${path}`));
         const rel = relative(root, file);
         if (rel.startsWith("..") || isAbsolute(rel))
-          return new Response("Forbidden", { status: 403 });
+          return new Response("Forbidden", { status: 403, headers: corsHeaders });
         const asset = Bun.file(file);
-        if (!(await asset.exists())) return new Response("Not found", { status: 404 });
+        if (!(await asset.exists()))
+          return new Response("Not found", { status: 404, headers: corsHeaders });
         return new Response(request.method === "HEAD" ? null : asset, {
           headers: {
+            ...corsHeaders,
             "Content-Type": asset.type,
             "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "no-referrer",
@@ -130,6 +147,7 @@ export function startBackendServer(options: {
       } catch {
         return new Response("Web interface unavailable. Build it with bun run build:web.", {
           status: 404,
+          headers: corsHeaders,
         });
       }
     },

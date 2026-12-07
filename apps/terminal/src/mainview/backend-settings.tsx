@@ -314,8 +314,8 @@ export function BackendSettings({ shareOnly = false }: { shareOnly?: boolean }) 
               </div>
               <p className="text-xs leading-relaxed text-muted-foreground">
                 Enter the link and PIN in the machine menu next to Settings, or open the link in a
-                browser. A new PIN disconnects all guests and stops internet sharing. Sharing is off
-                when Rhino starts.
+                browser. A new PIN disconnects all guests and stops internet sharing. LAN sharing is
+                on when Rhino starts.
               </p>
             </>
           )}

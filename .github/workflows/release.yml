@@ -53,8 +53,9 @@ jobs:
       - name: Validate release version
         run: |
           bun -e '
-            import config from "./electrobun.config.ts";
-            import pkg from "./package.json";
+            const app = await Bun.file("./apps/terminal/package.json").exists() ? "./apps/terminal" : ".";
+            const { default: config } = await import(`${app}/electrobun.config.ts`);
+            const pkg = await Bun.file(`${app}/package.json`).json();
             const tag = process.env.RELEASE_TAG;
             if (!/^v\d+\.\d+\.\d+$/.test(tag ?? "")) {
               throw new Error("Stable releases require a vX.Y.Z tag");
@@ -96,7 +97,7 @@ jobs:
         run: bun run lint
 
       - name: Test
-        run: bun test ./tests
+        run: bun run test
 
       - name: Build stable installer
         run: bun run build
@@ -105,7 +106,9 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-${{ matrix.target }}
-          path: artifacts/*
+          path: |
+            apps/terminal/artifacts/*
+            artifacts/*
           if-no-files-found: error
           compression-level: 0
 

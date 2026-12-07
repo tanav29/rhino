@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { electrobunViteAliases } from "./.hutch/devkit/api/config/electrobun-vite";
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
+const mainviewRoot = resolve(projectRoot, "src/mainview");
 
 /**
  * Languages kept in the diff highlighter. Everything else is dropped at
@@ -149,7 +150,7 @@ export default defineConfig(({ command }) => ({
   base: command === "serve" ? "/" : "./",
   resolve: {
     alias: [
-      { find: /^@\//, replacement: `${projectRoot}/` },
+      { find: /^@\//, replacement: `${mainviewRoot}/` },
       // Maps `electrobun/view` to the SDK projected by `hutch electrobun prepare`.
       ...electrobunViteAliases(resolve(projectRoot, ".hutch/devkit")),
     ],
@@ -158,7 +159,7 @@ export default defineConfig(({ command }) => ({
     drop: command === "serve" ? [] : ["console", "debugger"],
     legalComments: "none",
   },
-  root: "src/mainview",
+  root: mainviewRoot,
   build: {
     outDir: "../../dist",
     emptyOutDir: true,
@@ -180,5 +181,6 @@ export default defineConfig(({ command }) => ({
   server: {
     port: DEV_FRONTEND_PORT,
     strictPort: true,
+    allowedHosts: true,
   },
 }));

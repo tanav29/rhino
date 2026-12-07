@@ -1,4 +1,10 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
-  "ignorePatterns": [".hutch/**", "dist/**", "build/**"]
+  "ignorePatterns": [
+    "**/node_modules/**",
+    "**/.hutch/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/artifacts/**"
+  ]
 }

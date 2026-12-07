@@ -50,3 +50,9 @@ yarn-error.log*
 
 /marketing/node_modules/
 /marketing/dist/
+
+/apps/*/node_modules/
+/apps/*/dist/
+/apps/terminal/.hutch/
+/apps/terminal/build/
+/apps/terminal/artifacts/

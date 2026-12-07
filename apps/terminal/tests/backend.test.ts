@@ -33,13 +33,14 @@ afterAll(() => {
   rmSync(directory, { recursive: true, force: true });
 });
 
-function start(handlers = createBackendHandlers()) {
+function start(handlers = createBackendHandlers(), development = false) {
   const server = startBackendServer({
     port: 0,
     hostname: "127.0.0.1",
     pin: "012345",
     staticDirectory: publicDirectory,
     handlers,
+    development,
   });
   servers.push(server);
   return `http://127.0.0.1:${server.port}`;
@@ -76,6 +77,35 @@ async function waitFor(predicate: () => boolean) {
   while (!predicate() && Date.now() < deadline) await Bun.sleep(20);
   expect(predicate()).toBe(true);
 }
+
+test("only development backends allow cross-origin HTTP requests and preflights", async () => {
+  const development = start(undefined, true);
+  const production = start();
+  const headers = { Origin: "http://example.test" };
+  for (const [url, allowedOrigin] of [
+    [development, "*"],
+    [production, null],
+  ] as const) {
+    const response = await fetch(url, { headers });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe(allowedOrigin);
+    const missing = await fetch(`${url}/missing`, { headers });
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("Access-Control-Allow-Origin")).toBe(allowedOrigin);
+
+    const preflight = await fetch(url, {
+      method: "OPTIONS",
+      headers: {
+        ...headers,
+        "Access-Control-Request-Method": "GET",
+        "Access-Control-Request-Headers": "X-Test",
+      },
+    });
+    expect(preflight.status).toBe(allowedOrigin ? 204 : 405);
+    expect(preflight.headers.get("Access-Control-Allow-Origin")).toBe(allowedOrigin);
+    expect(preflight.headers.get("Access-Control-Allow-Headers")).toBe(allowedOrigin);
+  }
+});
 
 test("requires PIN authentication before any RPC and never sends PTY output to unauthenticated clients", async () => {
   const url = start();
@@ -239,6 +269,7 @@ test("disconnect rejects outstanding requests instead of leaving them hanging", 
 test("sharing and PIN changes disconnect existing clients, and a failed port change restores the server", async () => {
   const controller = createBackendController(createBackendHandlers(), publicDirectory);
   servers.push(controller);
+  expect(controller.status().shared).toBe(true);
   const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
   const port = probe.port!;
   probe.stop(true);

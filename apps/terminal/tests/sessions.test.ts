@@ -136,7 +136,10 @@ test("directory updates and reattaches follow the shell without changing other t
   expect(attachSession(params).cwd).toBe(process.cwd());
   const other = { ...params, sessionId: "other-directory", cwd: resolve("src") };
   expect(attachSession(other).cwd).toBe(other.cwd);
-  const script = resolve(`scripts/shell-integration.${windows ? "ps1" : "bash"}`);
+  const script = resolve(
+    import.meta.dir,
+    `../../../scripts/shell-integration.${windows ? "ps1" : "bash"}`,
+  );
   const setup = windows
     ? `. '${script.replaceAll("'", "''")}'`
     : `source '${script.replaceAll("'", "'\\''")}'`;
@@ -164,7 +167,10 @@ test("a fresh backend restores scrollback and cwd and runs only opted-in launch 
   attachSession(params);
   attachSession(manual);
   if (!windows) {
-    const script = resolve("scripts/shell-integration.bash").replaceAll("'", "'\\''");
+    const script = resolve(import.meta.dir, "../../../scripts/shell-integration.bash").replaceAll(
+      "'",
+      "'\\''",
+    );
     writePtyInput(params.sessionId, `source '${script}'\r`);
   }
   writePtyInput(params.sessionId, "cd tests\r");

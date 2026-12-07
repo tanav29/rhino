@@ -30,12 +30,14 @@ import { resolveTerminalLink } from "./terminal-links";
 import { LONG_COMMAND_MS } from "./terminal-metadata";
 
 const DEV_SERVER_URL = `http://localhost:${DEV_FRONTEND_PORT}`;
+const isDevelopment = BuildConfig.getSync().buildEnvironment === "dev";
 setWorkspaceDirectory(Utils.paths.userData);
 const handlers = createBackendHandlers();
 const bundledView = resolve(PATHS.VIEWS_FOLDER, "mainview");
 const backend = createBackendController(
   handlers,
   existsSync(bundledView) ? bundledView : resolve("dist"),
+  isDevelopment,
 );
 let focusedSessionId: string | null = null;
 let updateWindowTheme = (_background: string) => {};
@@ -147,10 +149,9 @@ app.on("before-quit", cleanup);
 process.on("exit", cleanup);
 
 const url = await resolveMainViewUrl();
-const isDevWindow = BuildConfig.getSync().buildEnvironment === "dev";
 
 const window = new BrowserWindow({
-  title: isDevWindow ? "Rhino — DEV" : "Rhino",
+  title: isDevelopment ? "Rhino — DEV" : "Rhino",
   url,
   rpc,
   frame: {

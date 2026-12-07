@@ -4,7 +4,8 @@ import { join, resolve } from "node:path";
 
 // Windows' built-in image codec keeps icon generation dependency-free.
 if (process.platform !== "win32") throw new Error("Icon generation requires Windows.");
-const root = resolve(import.meta.dir, "..");
+const apps = resolve(import.meta.dir, "../apps");
+const terminalAssets = join(apps, "terminal", "assets");
 const output = await mkdtemp(join(tmpdir(), "term-icons-"));
 const sizes = [16, 24, 32, 48, 64, 128, 256];
 try {
@@ -34,7 +35,11 @@ try {
     `,
     ],
     {
-      env: { ...process.env, TERM_ICON_SOURCE: join(root, "logo.png"), TERM_ICON_OUTPUT: output },
+      env: {
+        ...process.env,
+        TERM_ICON_SOURCE: join(terminalAssets, "logo-source.png"),
+        TERM_ICON_OUTPUT: output,
+      },
       stdout: "inherit",
       stderr: "inherit",
     },
@@ -58,10 +63,10 @@ try {
     header.writeUInt32LE(offset, entry + 12);
     offset += image.length;
   });
-  await Bun.write(join(root, "assets/icon.ico"), Buffer.concat([header, ...images]));
-  await Bun.write(join(root, "assets/logo.png"), images.at(-1)!);
-  await Bun.write(join(root, "marketing/assets/logo.png"), images.at(-1)!);
-  console.log("Generated Windows icon (16–256px), webview logo, and marketing logo from logo.png.");
+  await Bun.write(join(terminalAssets, "icon.ico"), Buffer.concat([header, ...images]));
+  await Bun.write(join(terminalAssets, "logo.png"), images.at(-1)!);
+  await Bun.write(join(apps, "marketing", "assets", "logo.png"), images.at(-1)!);
+  console.log("Generated Windows icon (16–256px), webview logo, and marketing logo.");
 } finally {
   await Promise.all(sizes.map((size) => rm(join(output, `${size}.png`), { force: true })));
   await rmdir(output);

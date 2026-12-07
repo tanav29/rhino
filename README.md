@@ -2,18 +2,33 @@
 
 Native desktop terminal — [xterm.js](https://xtermjs.org) rendering, [Bun.Terminal](https://bun.com/reference/bun/Terminal) PTYs, packaged with [Electrobun](https://blackboard.sh/electrobun/).
 
-![Rhino icon](assets/logo.png)
+![Rhino icon](apps/terminal/assets/logo.png)
+
+## Repository layout
+
+```text
+apps/
+  terminal/
+    src/bun/        Bun backend and Electrobun desktop entry point
+    src/mainview/   React webview and shared UI primitives
+    src/shared/     Code shared by the backend and webview
+    tests/          Terminal regression tests
+  marketing/        Standalone Vite landing page
+scripts/            Shell integration and icon generation
+```
+
+Both apps are Bun workspaces. Run `bun install` once from the repository root and use the root scripts to develop, test, and build either app.
 
 ## Marketing page
 
-The standalone landing page lives in `marketing/` and does not connect to the terminal backend. The machine selector shows illustrative sessions; the Download button links to GitHub releases.
+The standalone landing page lives in `apps/marketing/`. The machine selector shows illustrative sessions and the Download button links to GitHub releases.
 
 ```bash
 bun run dev:marketing   # http://127.0.0.1:4173
-bun run build:marketing # static site in marketing/dist
+bun run build:marketing # static site in apps/marketing/dist
 ```
 
-Deploy on Vercel by importing the repository and setting the project root to `marketing`. Vercel can use the Vite framework preset and Bun lockfile. Run `bun install` in `marketing` before building locally.
+For Vercel deployment settings, see [the marketing README](apps/marketing/README.md).
 
 ## Features
 
@@ -73,7 +88,7 @@ Both BEL and ST terminators are accepted. Input resumes activity-based status; O
 ## Requirements
 
 - [Bun](https://bun.sh) 1.4+
-- Hutch — Electrobun's CLI. `Rhino` pins `electrobun@2.0.1` in `hutch.config.ts`.
+- Hutch — Electrobun's CLI. Rhino pins `electrobun@2.0.1` in `apps/terminal/hutch.config.ts`.
 
 ```powershell
 # Windows PowerShell
@@ -81,7 +96,7 @@ Both BEL and ST terminators are accepted. Input resumes activity-based status; O
 hutch --version
 ```
 
-`bun run prepare:desktop` projects the devkit into `.hutch/devkit` (tsconfig paths + Vite aliases). Run it after installing dependencies on a fresh clone. The launcher also finds Hutch in `~/.hutch/bin` when it is not on PATH.
+`bun run prepare:desktop` projects the devkit into `apps/terminal/.hutch/devkit`. Run it after installing dependencies on a fresh clone. The launcher also looks for Hutch in `~/.hutch/bin`.
 
 > **Windows + broken IPv6:** if `hutch electrobun prepare` fails with `ReleaseDownloadFailed` on a host that has IPv6 routes but no IPv6 egress, prefer IPv4:
 >
@@ -115,15 +130,15 @@ Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/
 
 Only machine names and backend addresses are remembered. PINs and link tokens stay in memory; after restarting or losing a connection, paste the complete link and PIN again. The desktop app starts on its local backend.
 
-Internet sharing uses a separate token-protected loopback listener and Cloudflare's HTTPS/WSS tunnel; LAN sharing can remain off. **Stop sharing**, changing backend settings, regenerating the PIN, or quitting Rhino revokes the public connection. Sharing is off after an app restart. Each start generates a fresh link and access token. Cloudflare Quick Tunnels have temporary hostnames and no uptime guarantee; see [Cloudflare's Quick Tunnel documentation](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
+Internet sharing uses a separate token-protected loopback listener and Cloudflare's HTTPS/WSS tunnel. **Stop sharing**, changing backend settings, regenerating the PIN, or quitting Rhino revokes the public connection. Internet sharing is off after an app restart. Each start generates a fresh link and access token. Cloudflare Quick Tunnels have temporary hostnames and no uptime guarantee; see [Cloudflare's Quick Tunnel documentation](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/).
 
 ### Share on your LAN
 
-On the host machine, open **Settings → Share this machine**, enable **network sharing**, choose a port (default `43188`), and click **Apply**. Click **Show** to reveal the six-digit PIN. Keep the host app running.
+On the host machine, open **Settings → Share this machine** to find the LAN addresses and click **Show** to reveal the six-digit PIN. The default port is `43188`. Keep the host app running.
 
 On another device on the same network, open one of the displayed `http://<host-ip>:43188` addresses in a browser and enter the PIN. Or, in another Rhino app, open **machine button → Add a machine**, enter the backend URL and PIN, and click **Connect**. The terminals, shells, files, Git data, and workspace come from the selected machine. **This machine** switches the desktop app back to its local backend.
 
-The backend starts on loopback only; LAN sharing must be enabled again after restarting the desktop app. **New PIN** disconnects remote clients immediately. Clients remember the backend URL, but never save the PIN. Failed PIN attempts are limited per address and across the server. Changing ports or turning sharing off also disconnects remote clients, while their shell processes remain running on the host.
+LAN sharing is on at startup. To restrict the backend to this machine until the next restart, clear **Enable network sharing** and click **Apply**. **New PIN** disconnects remote clients immediately. Clients remember the backend URL, but never save the PIN. Failed PIN attempts are limited per address and across the server. Changing ports or turning sharing off also disconnects remote clients, while their shell processes remain running on the host.
 
 The PIN grants full terminal access. Use LAN addresses on a trusted network: HTTP/WebSocket traffic is not encrypted. For internet access, use the public-link flow above. If Windows prompts, allow the host app through the firewall on your private network.
 
@@ -131,12 +146,10 @@ To run a backend without the desktop window:
 
 ```powershell
 bun run build:web
-$env:TERM_HOST = "0.0.0.0"
-$env:TERM_PORT = "43188"
 bun run start:backend
 ```
 
-The server prints a generated six-digit PIN. `TERM_PIN` can supply a specific six-digit PIN instead. Without `TERM_HOST`, it listens on `127.0.0.1`. The standalone backend saves its workspace to `~/.term/workspace.json`; the desktop app continues to use its `userData` directory. `bun run dev:web` uses the same PIN-protected backend with Vite and prints its PIN in the terminal.
+The server prints a generated six-digit PIN. `TERM_PIN` can supply a specific six-digit PIN instead. It listens on `0.0.0.0:43188` by default. Set `TERM_HOST=127.0.0.1` for loopback-only access or set `TERM_PORT` to change the standalone backend port. The standalone backend saves its workspace to `~/.term/workspace.json`; the desktop app continues to use its `userData` directory. `bun run dev:web` serves the Vite frontend on LAN port `43187` and prints the backend PIN in the terminal.
 
 ## Build installers
 
@@ -145,15 +158,15 @@ bun run build             # stable channel
 bun run build:canary      # canary channel (separate install)
 ```
 
-Builds type-check the app, bundle the webview and WASM, and package the native runtime. The desktop window loads its built HTML, JavaScript, and CSS through `views://`; it does not require a frontend server. The backend listens on its configured port; internet sharing additionally starts a separate loopback listener for the tunnel. App bundles are written to `build/`; distributable installers and update bundles are written to `artifacts/`. Windows uses the multi-size icon at `assets/icon.ico`, configured in `electrobun.config.ts`.
+Builds type-check the app, bundle the webview and WASM, and package the native runtime. The desktop window loads its built HTML, JavaScript, and CSS through `views://`; it does not require a frontend server. The backend listens on its configured port; internet sharing additionally starts a separate loopback listener for the tunnel. App bundles go to `apps/terminal/build/`. Installers and update bundles go to `apps/terminal/artifacts/`. Windows uses the multi-size icon at `apps/terminal/assets/icon.ico`.
 
-Regenerate the Windows icon and shared app/marketing logo in `assets/` from `logo.png` with `bun scripts/make-icon.ts` on Windows.
+On Windows, run `bun scripts/make-icon.ts` from the repo root to regenerate the icon and both app logos from `apps/terminal/assets/logo-source.png`.
 
 Close a running development app before packaging: Hutch holds a project lock while it is running.
 
 ## Release
 
-Set the same version in `package.json` and `electrobun.config.ts`, then commit and push the changes and a matching `vX.Y.Z` tag. The **Release Rhino** GitHub Actions workflow installs the pinned toolchain, runs lint and tests, and type-checks and builds installers for Windows x64, macOS Apple Silicon, and Linux x64/ARM64. It publishes a GitHub Release with generated notes and files from each successful target's `artifacts/`, even if another target fails. Only a fully successful build is marked as the latest release. Failed jobs still fail the workflow; re-running them adds the missing targets to the existing release. Branch pushes do not publish releases.
+Set the same version in `apps/terminal/package.json` and `apps/terminal/electrobun.config.ts`, then commit and push the changes and a matching `vX.Y.Z` tag. The **Release Rhino** GitHub Actions workflow installs the pinned toolchain, runs lint and tests, and type-checks and builds installers for Windows x64, macOS Apple Silicon, and Linux x64/ARM64. It publishes a GitHub Release with generated notes and files from each successful target's `apps/terminal/artifacts/`, even if another target fails. Only a fully successful build is marked as the latest release. Failed jobs still fail the workflow; re-running them adds the missing targets to the existing release. Branch pushes do not publish releases.
 
 ```bash
 git tag v0.0.1
@@ -170,6 +183,8 @@ gh workflow run release.yml --ref main -f tag=v0.0.1
 
 ## How it works
 
+Paths below are relative to `apps/terminal/`.
+
 ```
 src/bun/index.ts         BrowserWindow + BrowserView.defineRPC(AppRPC)
 src/bun/sessions.ts      Bun.Terminal per session (cols/rows/data/exit)
@@ -182,7 +197,7 @@ src/mainview/session-view.tsx  xterm.js + rpc attach/input/resize
 
 `vite.config.ts` trims shiki to common languages and `github-dark-default`, and loads panels and dialogs on demand. The webview build includes all four terminal font styles. The fonts use WOFF2 compression with their full Nerd Font glyph coverage; to convert a replacement TTF, run `bunx wawoff2 input.ttf output.woff2` and retain the font license.
 
-UI components are checked in under `components/ui/`; run `bunx shadcn add <component>` when adding one. The app keeps the CSS state variants it uses in `src/mainview/globals.css`, so the CLI is not an install dependency.
+Shared UI components live in `src/mainview/components/ui/`, with the `cn` helper in `src/mainview/lib/utils.ts`. The `@/` alias points to `src/mainview/`. To add a primitive, run `bunx shadcn add <component>` from `apps/terminal/`. The app defines its CSS state variants in `src/mainview/globals.css`.
 
 Workspace layout and terminal preferences are saved atomically and flushed on app exit. Shell processes are new on relaunch; terminal scrollback is retained while the app is running. Exited shells and startup failures show a **Restart terminal** action. Closing the last tab creates a fresh terminal.
 
@@ -203,7 +218,7 @@ Workspace layout and terminal preferences are saved atomically and flushed on ap
 | --------------------------- | ----------------------------------------------- |
 | `bun run type-check`        | `tsc --noEmit`                                  |
 | `bun run start:backend`     | PIN-protected terminal backend                  |
-| `bun run build:web`         | Build the browser interface into `dist/`        |
-| `bun test ./tests`          | Native PTY, workspace and pane regression tests |
+| `bun run build:web`         | Build the webview into `apps/terminal/dist/`    |
+| `bun run test`              | Native PTY, workspace and pane regression tests |
 | `bun run lint` / `lint:fix` | `oxlint`                                        |
 | `bun run fmt` / `fmt:check` | `oxfmt`                                         |

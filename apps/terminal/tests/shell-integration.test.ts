@@ -62,7 +62,10 @@ async function checkShell(command: string[], failure: string) {
 test.skipIf(!bash || !existsSync(bash))(
   "Bash integration emits command status and cwd in a real PTY",
   async () => {
-    const path = resolve("scripts/shell-integration.bash").replaceAll("\\", "/");
+    const path = resolve(import.meta.dir, "../../../scripts/shell-integration.bash").replaceAll(
+      "\\",
+      "/",
+    );
     await checkShell([bash!, "--noprofile", "--rcfile", path, "-i"], "false");
   },
   15_000,
@@ -71,7 +74,10 @@ test.skipIf(!bash || !existsSync(bash))(
 test.skipIf(!powershell)(
   "PowerShell integration emits command status and cwd in a real PTY",
   async () => {
-    const path = resolve("scripts/shell-integration.ps1").replaceAll("'", "''");
+    const path = resolve(import.meta.dir, "../../../scripts/shell-integration.ps1").replaceAll(
+      "'",
+      "''",
+    );
     await checkShell(
       [powershell!, "-NoProfile", "-NoLogo", "-NoExit", "-Command", `. '${path}'`],
       "Write-Error 'test failure'",

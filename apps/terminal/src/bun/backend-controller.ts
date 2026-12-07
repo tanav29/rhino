@@ -5,9 +5,13 @@ import type { BackendStatus, BunRequestHandlers } from "../shared/rpc-schema";
 import { generatePin, startBackendServer } from "./backend-server";
 import { createCloudflareTunnel } from "./cloudflare-tunnel";
 
-export function createBackendController(handlers: BunRequestHandlers, staticDirectory: string) {
+export function createBackendController(
+  handlers: BunRequestHandlers,
+  staticDirectory: string,
+  development = false,
+) {
   let server: ReturnType<typeof startBackendServer> | undefined;
-  let shared = false;
+  let shared = true;
   let port = DEV_BACKEND_PORT;
   let pin = generatePin();
   let error: string | undefined;
@@ -28,6 +32,7 @@ export function createBackendController(handlers: BunRequestHandlers, staticDire
       port,
       pin,
       hostname: shared ? "0.0.0.0" : "127.0.0.1",
+      development,
     });
     error = undefined;
   }

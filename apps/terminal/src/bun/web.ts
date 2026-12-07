@@ -9,7 +9,7 @@ import { flushSessions } from "./session-store";
 const port = Number(process.env.TERM_PORT ?? DEV_BACKEND_PORT);
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("TERM_PORT must be between 1 and 65535");
-const hostname = process.env.TERM_HOST ?? "127.0.0.1";
+const hostname = process.env.TERM_HOST ?? "0.0.0.0";
 const pin = process.env.TERM_PIN ?? generatePin();
 const backend = startBackendServer({
   port,
@@ -17,6 +17,7 @@ const backend = startBackendServer({
   pin,
   handlers: createBackendHandlers(),
   staticDirectory: resolve("dist"),
+  development: process.env.NODE_ENV === "development" || process.argv.includes("--development"),
 });
 const cleanup = () => {
   backend.stop();
