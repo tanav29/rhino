@@ -669,14 +669,12 @@ export default function App() {
             );
           })}
         </div>
-        {panel && (
-          <WorkspacePanel
-            key={`${activeSessionId}:${panelCwd}`}
-            cwd={panelCwd}
-            panel={panel}
-            onPanelToggle={setPanel}
-          />
-        )}
+        <WorkspacePanel
+          contentKey={`${activeSessionId}:${panelCwd}`}
+          cwd={panelCwd}
+          panel={panel}
+          onPanelToggle={setPanel}
+        />
       </main>
       <Suspense fallback={null}>
         <NewSessionDialog
@@ -703,57 +701,118 @@ export default function App() {
   );
 }
 
+const PANEL_MIN_WIDTH = 240;
+const PANEL_MAX_WIDTH = 960;
+
 function WorkspacePanel({
+  contentKey,
   cwd,
   panel,
   onPanelToggle,
 }: {
+  contentKey: string;
   cwd?: string | null;
-  panel: "files" | "git";
+  panel: "files" | "git" | null;
   onPanelToggle: (panel: "files" | "git" | null) => void;
 }) {
+  const [width, setWidth] = useState(320);
+  const panelRef = useRef<HTMLElement>(null);
+  const drag = useRef<{ x: number; width: number } | null>(null);
+
+  if (!panel) return null;
+
+  const resize = (nextWidth: number) => {
+    const available = (panelRef.current?.parentElement?.clientWidth ?? PANEL_MAX_WIDTH + 12) - 12;
+    const max = Math.max(PANEL_MIN_WIDTH, Math.min(PANEL_MAX_WIDTH, available));
+    setWidth(Math.max(PANEL_MIN_WIDTH, Math.min(max, nextWidth)));
+  };
+  const directory = cwd?.replace(/[\\/]+$/, "") || cwd;
+  const name = directory?.split(/[\\/]/).pop() || cwd;
+
   return (
     <aside
       id="workspace-panel"
       aria-label="Workspace panel"
-      className="absolute top-10 right-1.5 bottom-1.5 z-20 flex w-[min(24rem,calc(100%-12px))] flex-col overflow-hidden rounded-lg border border-(--chrome-border) bg-sidebar text-xs text-foreground shadow-[-12px_8px_32px_#00000026]"
+      ref={panelRef}
+      style={{ width }}
+      className="absolute top-10 right-1.5 bottom-1.5 z-20 flex max-w-[calc(100%-12px)] flex-col overflow-hidden rounded-md border border-sidebar-border bg-sidebar text-xs text-sidebar-foreground shadow-[-4px_4px_16px_#00000026]"
     >
-      <div className="flex h-9 shrink-0 items-center border-b border-border bg-sidebar px-1.5">
-        <div className="flex h-full items-center gap-1">
+      <div
+        role="separator"
+        aria-label="Resize workspace panel"
+        aria-orientation="vertical"
+        aria-valuemin={PANEL_MIN_WIDTH}
+        aria-valuemax={PANEL_MAX_WIDTH}
+        aria-valuenow={width}
+        tabIndex={0}
+        className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-col-resize touch-none hover:bg-sidebar-ring/30 focus-visible:bg-sidebar-ring/30"
+        onPointerDown={(event) => {
+          if (event.button !== 0 || !event.isPrimary || !panelRef.current) return;
+          drag.current = { x: event.clientX, width: panelRef.current.offsetWidth };
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={(event) => {
+          if (drag.current && event.currentTarget.hasPointerCapture(event.pointerId)) {
+            resize(drag.current.width + drag.current.x - event.clientX);
+          }
+        }}
+        onLostPointerCapture={() => {
+          drag.current = null;
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+          event.preventDefault();
+          const currentWidth = panelRef.current?.offsetWidth ?? width;
+          resize(currentWidth + (event.key === "ArrowLeft" ? 10 : -10));
+        }}
+      />
+      <header className="flex h-8 shrink-0 items-center gap-2 border-b border-(--chrome-border) px-1.5">
+        <div
+          role="group"
+          aria-label="Workspace views"
+          className="flex shrink-0 items-center gap-0.5"
+        >
           {(["files", "git"] as const).map((item) => (
-            <button
+            <Button
               key={item}
-              type="button"
+              variant="ghost"
+              size="xs"
               aria-pressed={panel === item}
               onClick={() => onPanelToggle(item)}
-              className={`my-1 rounded-full px-2.5 py-1 text-xs capitalize ${panel === item ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}
+              className="px-2 capitalize aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-foreground"
             >
               {item}
-            </button>
+            </Button>
           ))}
         </div>
-        <button
-          type="button"
+        <span
+          className="min-w-0 flex-1 truncate text-right text-muted-foreground"
+          title={cwd ?? undefined}
+        >
+          {name}
+        </span>
+        <Button
+          variant="ghost"
+          size="icon-sm"
           aria-label="Close workspace panel"
           title="Close panel"
           onClick={() => onPanelToggle(null)}
-          className="flex size-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-expanded:bg-accent aria-expanded:text-foreground disabled:pointer-events-none disabled:opacity-50 ml-auto"
         >
-          <X size={14} />
-        </button>
-      </div>
-      <div className="min-h-0 flex-1 overflow-hidden bg-sidebar">
+          <X />
+        </Button>
+      </header>
+      <div key={contentKey} className="min-h-0 flex-1 overflow-hidden">
         <Suspense
           fallback={
-            <div role="status" className="p-3 text-xs text-muted-foreground">
+            <div role="status" className="px-3 py-2 text-muted-foreground">
               Loading…
             </div>
           }
         >
           {cwd === undefined ? (
-            <p className="p-3 text-muted-foreground">Waiting for terminal directory…</p>
+            <p className="px-3 py-2 text-muted-foreground">Waiting for terminal directory…</p>
           ) : cwd === null ? (
-            <p className="p-3 text-muted-foreground">Terminal directory is unavailable.</p>
+            <p className="px-3 py-2 text-muted-foreground">Terminal directory is unavailable.</p>
           ) : panel === "files" ? (
             <FilesPanel cwd={cwd} />
           ) : (

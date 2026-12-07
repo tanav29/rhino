@@ -13,8 +13,8 @@ interface FilesData {
 const treeStyle = {
   colorScheme: "inherit",
   "--trees-bg-override": "var(--sidebar)",
-  "--trees-bg-muted-override": "var(--accent)",
-  "--trees-fg-override": "var(--foreground)",
+  "--trees-bg-muted-override": "var(--sidebar-accent)",
+  "--trees-fg-override": "var(--sidebar-foreground)",
   "--trees-fg-muted-override": "var(--muted-foreground)",
   "--trees-border-color-override": "var(--border)",
   "--trees-selected-bg-override": "var(--selection)",
@@ -25,7 +25,7 @@ const treeStyle = {
   "--trees-input-bg-override": "var(--background)",
   "--trees-font-family-override": "var(--font-sans)",
   "--trees-font-size-override": "12px",
-  "--trees-border-radius-override": "2px",
+  "--trees-border-radius-override": "var(--radius-sm)",
   "--trees-scrollbar-thumb-override": "var(--input)",
   "--trees-status-added-override": "var(--success)",
   "--trees-status-untracked-override": "var(--success)",
@@ -67,15 +67,15 @@ export function FilesPanel({ cwd }: { cwd: string }) {
     };
   }, [cwd]);
 
-  if (error) return <p className="p-3 text-xs text-muted-foreground">{error}</p>;
+  if (error) return <p className="px-3 py-2 text-muted-foreground">{error}</p>;
   if (!data)
     return (
-      <div role="status" className="p-3 text-xs text-muted-foreground">
+      <div role="status" className="px-3 py-2 text-muted-foreground">
         Loading files…
       </div>
     );
   if (data.paths.length === 0)
-    return <p className="p-3 text-xs text-muted-foreground">No files found in {cwd}.</p>;
+    return <p className="px-3 py-2 text-muted-foreground">No files in this directory</p>;
 
   return <FilesTreeBody key={cwd} paths={data.paths} gitStatus={data.gitStatus} />;
 }
@@ -88,11 +88,11 @@ function FilesTreeBody({ paths, gitStatus }: { paths: string[]; gitStatus: GitSt
     density: "compact",
     initialExpansion: "closed",
     unsafeCSS:
-      "*, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; padding: 0; }",
+      "*, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }",
   });
 
   return (
-    <div className="h-full min-h-0 overflow-auto bg-sidebar p-2">
+    <div className="h-full min-h-0 overflow-auto px-1.5 py-1">
       <FileTree model={model} style={treeStyle} />
     </div>
   );
