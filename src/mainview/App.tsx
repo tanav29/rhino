@@ -609,7 +609,7 @@ export default function App() {
           sidebarCollapsed={sidebarCollapsed}
           onSidebarToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
         />
-        <div className="relative isolate mx-1.5 mb-1.5 min-h-0 flex-1 overflow-hidden rounded-lg border border-(--chrome-border) bg-background">
+        <div className="relative isolate min-h-0 flex-1 overflow-hidden border border-(--chrome-border) bg-background sm:mx-1.5 sm:mb-1.5 sm:rounded-lg">
           {allSessions.map((session) => {
             const paneIndex = paneSessions.findIndex((pane) => pane.session?.id === session.id);
             const visible = paneIndex >= 0 && paneCount > 0;

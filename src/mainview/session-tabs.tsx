@@ -6,6 +6,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Plus, X, Terminal, ChevronDown, PanelRight, Settings, PanelLeft } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { AgentIcon } from "./agent-icon";
 import { MachineSelector } from "./machine-selector";
 import type { AgentInfo, SessionTab } from "../shared/rpc-schema";
@@ -42,6 +43,12 @@ export function SessionTabs({
   sidebarCollapsed,
   onSidebarToggle,
 }: SessionTabsProps) {
+  const activeTabRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    activeTabRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeId]);
+
   return (
     <div className="flex h-10 shrink-0 items-center px-1.5">
       <div className="flex h-full shrink-0 items-center mr-1">
@@ -60,7 +67,7 @@ export function SessionTabs({
       <div
         role="group"
         aria-label="Terminals"
-        className="flex h-full min-w-0 items-center gap-1 overflow-hidden"
+        className="flex h-full min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden"
       >
         {sessions.map((session) => {
           const active = session.id === activeId;
@@ -73,7 +80,8 @@ export function SessionTabs({
           return (
             <div
               key={session.id}
-              className={`group @container/tab relative flex h-7 w-48 min-w-0 items-center overflow-hidden rounded-full border text-xs select-none ${
+              ref={active ? activeTabRef : undefined}
+              className={`group relative flex h-7 w-48 min-w-24 items-center overflow-hidden rounded-full border text-xs select-none ${
                 active
                   ? "border-(--chrome-border) bg-[color-mix(in_srgb,var(--foreground)_8%,var(--sidebar))] text-foreground"
                   : "border-transparent bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -101,7 +109,7 @@ export function SessionTabs({
                 className={`mr-1 size-6 shrink-0 items-center justify-center rounded-full ${
                   active
                     ? "flex text-muted-foreground hover:text-foreground"
-                    : "hidden text-muted-foreground opacity-0 hover:text-foreground group-hover:opacity-100 group-focus-within:opacity-100 @[5rem]/tab:flex"
+                    : "flex text-muted-foreground opacity-0 hover:text-foreground group-hover:opacity-100 group-focus-within:opacity-100"
                 }`}
               >
                 <X size={11} strokeWidth={2.2} />
