@@ -85,15 +85,14 @@ function FilesTreeBody({ paths, gitStatus }: { paths: string[]; gitStatus: GitSt
     paths,
     gitStatus,
     icons: "complete",
-    search: true,
     density: "compact",
     initialExpansion: "closed",
     unsafeCSS:
-      "*, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }",
+      "*, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; padding: 0; }",
   });
 
   return (
-    <div className="h-full min-h-0 overflow-auto bg-sidebar p-1">
+    <div className="h-full min-h-0 overflow-auto bg-sidebar p-2">
       <FileTree model={model} style={treeStyle} />
     </div>
   );

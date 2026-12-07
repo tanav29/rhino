@@ -27,7 +27,7 @@ interface SessionTabsProps {
 }
 
 const agentTitle =
-  /(?:^|[^a-z0-9])(opencode|claude|codex|cursor|gemini|aider|copilot)(?:$|[^a-z0-9])/i;
+  /(?:^|[^a-z0-9])(opencode|claude|codex|cursor|gemini|aider|copilot|pi)(?:$|[^a-z0-9])/i;
 
 export function SessionTabs({
   sessions,
@@ -95,7 +95,7 @@ export function SessionTabs({
                 aria-pressed={active}
                 className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left"
               >
-                {agent ? <AgentIcon name={agent} /> : <Terminal size={14} className="shrink-0" />}
+                {agent ? <AgentIcon name={agent} /> : <Terminal size={12} className="shrink-0" />}
                 <span className="truncate text-xs">{title}</span>
               </button>
               <button
@@ -118,12 +118,12 @@ export function SessionTabs({
           );
         })}
       </div>
-      <div className="flex shrink-0 items-center">
+      <div className="flex shrink-0 items-center px-2 gap-1">
         <button
           type="button"
           aria-label="New terminal"
           onClick={() => onNew()}
-          className="flex size-6 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-expanded:text-foreground disabled:pointer-events-none disabled:opacity-50"
+          className="flex shrink-0 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-expanded:text-foreground disabled:pointer-events-none disabled:opacity-50"
           title="New terminal (Ctrl+T)"
         >
           <Plus size={14} />
@@ -136,7 +136,7 @@ export function SessionTabs({
                 aria-label="Choose shell"
                 title="Choose shell"
                 disabled={shells.length === 0}
-                className="flex size-6 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-expanded:text-foreground disabled:pointer-events-none disabled:opacity-50"
+                className="flex shrink-0 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-expanded:text-foreground disabled:pointer-events-none disabled:opacity-50"
               >
                 <ChevronDown size={14} />
               </button>
