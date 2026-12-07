@@ -2,6 +2,7 @@ import type { AgentInfo, AgentStatus } from "../shared/rpc-schema";
 
 export type MetadataEvent =
   | { kind: "title"; title: string }
+  | { kind: "command"; command: string }
   | { kind: "commandFinished"; durationMs: number; exitCode: number | null };
 
 const statuses = new Set<AgentStatus>(["working", "blocked", "idle", "needs-attention"]);
@@ -80,6 +81,16 @@ export class TerminalMetadata {
     if (["0", "1", "2"].includes(code))
       return [{ kind: "title", title: value.slice(code.length + 1) }];
     if (code === "7") this.workingDirectory = value.slice(2);
+    if (code === "777" && marker === "rhino") {
+      if (args[0] === "cwd") this.workingDirectory = args.slice(1).join(";");
+      if (args[0] === "command") {
+        const command = args
+          .slice(1)
+          .join(";")
+          .replace(/%(25|07|1B)/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+        return [{ kind: "command", command }];
+      }
+    }
     if (code === "133") {
       if (marker === "C") this.runningSince ??= now;
       if (marker === "D") {

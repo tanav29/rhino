@@ -9,6 +9,8 @@ if (-not $global:__RhinoOriginalPrompt) {
         $line = & $global:__RhinoOriginalReadLine
         if (-not [string]::IsNullOrWhiteSpace($line)) {
             [Console]::Write("$([char]27)]133;C$([char]7)")
+            $encoded = $line.Replace('%', '%25').Replace([string][char]7, '%07').Replace([string][char]27, '%1B')
+            [Console]::Write("$([char]27)]777;rhino;command;$encoded$([char]7)")
             $global:__RhinoRunning = $true
         }
         return $line

@@ -33,10 +33,34 @@ test("closing the last terminal creates a working replacement", () => {
   const id = useWorkspaceStore.getState().activeSessionId;
   useWorkspaceStore.getState().closeSession(id);
   const state = useWorkspaceStore.getState();
-  expect(kill).toHaveBeenCalledWith({ sessionId: id });
+  expect(kill).toHaveBeenCalledWith({ sessionId: id, keepHistory: true });
   expect(state.activeSessionId).not.toBe(id);
   expect(state.projects[0].sessions).toHaveLength(1);
   expect(state.panes[0].sessionId).toBe(state.activeSessionId);
+});
+
+test("launching the app reopens the latest closed terminal once and focuses its pane", () => {
+  const original = useWorkspaceStore.getState();
+  original.addSession("test-shell", "/first");
+  const first = useWorkspaceStore.getState();
+  first.closeSession(first.activeSessionId);
+  original.addSession("test-shell", "/latest");
+  const latest = useWorkspaceStore.getState();
+  const latestId = latest.activeSessionId;
+  latest.closeSession(latestId);
+  expect(kill).toHaveBeenLastCalledWith({ sessionId: first.activeSessionId });
+  const snapshot = JSON.parse(JSON.stringify(useWorkspaceStore.getState()));
+  original.hydrate(snapshot);
+  const restored = useWorkspaceStore.getState();
+  expect(restored.activeSessionId).toBe(latestId);
+  expect(restored.panes[0].sessionId).toBe(latestId);
+  expect(restored.projects[0].sessions).toEqual([
+    expect.objectContaining({ id: original.activeSessionId }),
+    expect.objectContaining({ id: latestId, cwd: "/latest", shell: "test-shell" }),
+  ]);
+  expect(restored.lastClosedSession).toBeUndefined();
+  original.hydrate(JSON.parse(JSON.stringify(restored)));
+  expect(useWorkspaceStore.getState().projects[0].sessions).toHaveLength(2);
 });
 
 test("title changes preserve unrelated projects and duplicate titles do not notify subscribers", () => {
@@ -81,7 +105,7 @@ test("new tabs, splits and replacement terminals do not inherit a project direct
   }
 });
 
-test("restoring a workspace discards saved terminal directories and inheritance", () => {
+test("restoring a workspace keeps saved terminal directories and discards inheritance", () => {
   const store = useWorkspaceStore.getState();
   store.createProject("test-shell", "/saved/project");
   const snapshot = JSON.parse(JSON.stringify(useWorkspaceStore.getState()));
@@ -93,7 +117,7 @@ test("restoring a workspace discards saved terminal directories and inheritance"
   const restored = useWorkspaceStore.getState().projects.find((p) => p.id === project.id)!;
   expect(restored.path).toBe("/saved/project");
   expect(restored.sessions[0].shell).toBe("test-shell");
-  expect(restored.sessions[0].cwd).toBeUndefined();
+  expect(restored.sessions[0].cwd).toBe("/saved/project");
   expect(restored.sessions[0].sourceSessionId).toBeUndefined();
 });
 

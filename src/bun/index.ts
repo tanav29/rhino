@@ -24,6 +24,7 @@ import {
   writePtyInput,
 } from "./sessions";
 import { flushWorkspace, setWorkspaceDirectory } from "./workspace-store";
+import { flushSessions } from "./session-store";
 import { setWindowAppearance, setWindowTheme } from "./window-appearance";
 import { resolveTerminalLink } from "./terminal-links";
 import { LONG_COMMAND_MS } from "./terminal-metadata";
@@ -77,7 +78,7 @@ const rpc = BrowserView.defineRPC<AppRPC>({
     messages: {
       ptyInput: ({ sessionId, data }) => writePtyInput(sessionId, data),
       ptyResize: ({ sessionId, cols, rows }) => resizePty(sessionId, cols, rows),
-      killSession: ({ sessionId }) => killSession(sessionId),
+      killSession: ({ sessionId, keepHistory }) => killSession(sessionId, keepHistory),
       focusedSession: ({ sessionId }) => {
         focusedSessionId = sessionId;
       },
@@ -140,6 +141,7 @@ const cleanup = () => {
   backend.stop();
   flushWorkspace();
   killAllSessions();
+  flushSessions();
 };
 app.on("before-quit", cleanup);
 process.on("exit", cleanup);

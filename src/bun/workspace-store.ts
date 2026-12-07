@@ -14,6 +14,10 @@ function storageFile(): string {
   return join(storageDirectory, "workspace.json");
 }
 
+export function sessionStorageDirectory() {
+  return join(storageDirectory, "sessions");
+}
+
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingWorkspace: WorkspaceSnapshot | null = null;
 const SAVE_DEBOUNCE_MS = 300;

@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { createBackendHandlers } from "../src/bun/backend-handlers";
 import { createBackendController } from "../src/bun/backend-controller";
 import { generatePin, startBackendServer } from "../src/bun/backend-server";
+import { flushSessions } from "../src/bun/session-store";
 import { attachSession, killAllSessions, type SessionEvent } from "../src/bun/sessions";
+import { setWorkspaceDirectory } from "../src/bun/workspace-store";
 import { createTerminalOutputWriter } from "../src/mainview/terminal-output";
 import {
   connectBackendSocket,
@@ -14,6 +16,7 @@ import {
 } from "../src/mainview/backend-client";
 
 const directory = mkdtempSync(join(tmpdir(), "term-backend-test-"));
+setWorkspaceDirectory(join(directory, "workspace"));
 const publicDirectory = join(directory, "public");
 mkdirSync(publicDirectory);
 writeFileSync(join(publicDirectory, "index.html"), "<h1>Terminal login</h1>");
@@ -25,7 +28,10 @@ afterEach(() => {
   for (const server of servers.splice(0)) server.stop();
   killAllSessions();
 });
-afterAll(() => rmSync(directory, { recursive: true, force: true }));
+afterAll(() => {
+  flushSessions();
+  rmSync(directory, { recursive: true, force: true });
+});
 
 function start(handlers = createBackendHandlers()) {
   const server = startBackendServer({

@@ -3,7 +3,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { ImageAddon } from "@xterm/addon-image";
-import type { SessionTab } from "./session-tabs";
+import type { SessionTab } from "../shared/rpc-schema";
 import {
   desktopRpc,
   getConnection,
@@ -47,7 +47,7 @@ export const SessionView = memo(function SessionView({
   const [exited, setExited] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [linkError, setLinkError] = useState("");
-  const replayWritten = useRef(false);
+  const inputReady = useRef(false);
   const pendingSizeRef = useRef<{ cols: number; rows: number } | null>(null);
   const onTitleRef = useRef(onTitle);
   const onCwdRef = useRef(onCwd);
@@ -62,6 +62,7 @@ export const SessionView = memo(function SessionView({
     const terminal = new Terminal({
       fontFamily: '"BlexMono Nerd Font", monospace',
       scrollback: 10_000,
+      overviewRuler: { width: 6 },
       allowProposedApi: true,
     });
     const fit = new FitAddon();
@@ -79,12 +80,13 @@ export const SessionView = memo(function SessionView({
     try {
       terminal.loadAddon(fit);
       terminal.loadAddon(new ImageAddon());
-      terminal.onData((data) => rpc.send.ptyInput({ sessionId: session.id, data }));
+      terminal.onData((data) => {
+        if (inputReady.current) rpc.send.ptyInput({ sessionId: session.id, data });
+      });
       terminal.onResize(({ cols, rows }) => {
         pendingSizeRef.current = { cols, rows };
         rpc.send.ptyResize({ sessionId: session.id, cols, rows });
       });
-      terminal.onTitleChange((title) => onTitleRef.current(session.id, title));
       terminal.open(container);
       fitTerminal();
       observer.observe(container);
@@ -99,7 +101,7 @@ export const SessionView = memo(function SessionView({
       terminal.dispose();
       setRuntime(null);
       pendingSizeRef.current = null;
-      replayWritten.current = false;
+      inputReady.current = false;
     };
   }, [attempt, rpc, session.id]);
 
@@ -181,8 +183,12 @@ export const SessionView = memo(function SessionView({
         if (disposed) return;
         if (!receivedCwd) onCwdRef.current(session.id, attached.cwd);
         if (!receivedTitle && attached.title) onTitleRef.current(session.id, attached.title);
-        output.attach(replayWritten.current ? "" : attached.replay, attached.outputOffset);
-        replayWritten.current = true;
+        // Drain the replay before enabling PTY replies or writing live output.
+        terminal.write(attached.replay, () => {
+          if (disposed) return;
+          inputReady.current = true;
+          output.attach("", attached.outputOffset);
+        });
         const latestSize = pendingSizeRef.current;
         if (latestSize) rpc.send.ptyResize({ sessionId: session.id, ...latestSize });
         pendingSizeRef.current = null;
@@ -196,6 +202,7 @@ export const SessionView = memo(function SessionView({
 
     return () => {
       disposed = true;
+      inputReady.current = false;
       unsubOutput();
       unsubTitle();
       unsubCwd();
@@ -315,9 +322,7 @@ export const SessionView = memo(function SessionView({
             type="button"
             className="shrink-0 rounded border border-border px-3 py-1.5 text-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
             onClick={() => {
-              replayWritten.current = false;
               setExited(false);
-              rpc.send.killSession({ sessionId: session.id });
               setAttempt((value) => value + 1);
             }}
           >

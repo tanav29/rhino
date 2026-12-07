@@ -4,6 +4,7 @@ import { createBackendHandlers } from "./backend-handlers";
 import { generatePin, startBackendServer } from "./backend-server";
 import { killAllSessions } from "./sessions";
 import { flushWorkspace } from "./workspace-store";
+import { flushSessions } from "./session-store";
 
 const port = Number(process.env.TERM_PORT ?? DEV_BACKEND_PORT);
 if (!Number.isInteger(port) || port < 1 || port > 65535)
@@ -21,6 +22,7 @@ const cleanup = () => {
   backend.stop();
   flushWorkspace();
   killAllSessions();
+  flushSessions();
 };
 process.on("exit", cleanup);
 process.on("SIGINT", () => process.exit(0));

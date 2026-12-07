@@ -32,6 +32,14 @@ Deploy on Vercel by importing the repository and setting the project root to `ma
 - **Agent status** — agent tabs show working / idle activity estimates, with exact blocked / needs attention states available through agent hooks
 - **Command notifications** — native desktop alerts for commands lasting at least 10 seconds when their terminal is in the background; requires OSC 133 shell integration
 
+## Restore terminals
+
+Reloading the window reconnects to any shell still running on the backend. After a backend restart, reopening the workspace starts fresh shells and restores each tab's saved directory and up to 200,000 characters of recent terminal output. The most recently closed tab also reopens automatically with a fresh shell when you open the app again.
+
+Open **Settings → Session** for the active tab. Save a launch command such as `pnpm dev` and check **Run this command when a new backend restores this tab** to start it once per backend. The command runs in the directory where it was saved and is skipped if that directory is unavailable. Launch commands support local Command Prompt, PowerShell, Bash, and Zsh terminals.
+
+The shell integration below records up to 100 recent commands per terminal for reference. Working-directory changes use OSC 7 in integrated shells, or the current Command Prompt directory on Windows. The backend keeps terminal output and command history for open tabs and the most recently closed tab.
+
 ## Shell and agent integration
 
 Files and Git follow the selected terminal's directory. To update them after `cd`, enable shell integration, which also provides completion notifications and relative file links. If your prompt already emits OSC 133 command markers and OSC 7 working-directory URIs, no extra setup is needed. Otherwise source the matching script from this checkout in your shell profile (replace the path with your checkout's absolute path):

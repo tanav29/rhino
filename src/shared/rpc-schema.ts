@@ -40,6 +40,7 @@ export interface TerminalTheme {
 
 export interface WorkspaceSnapshot {
   projects: unknown[];
+  lastClosedSession?: ClosedSession;
   activeProjectId: string;
   activeSessionId: string;
   panes: unknown[];
@@ -51,6 +52,19 @@ export interface WorkspaceSnapshot {
   sidebarCollapsed?: boolean;
   terminalThemes?: TerminalTheme[];
   selectedThemeId?: string;
+}
+
+export interface SessionTab {
+  id: string;
+  title: string;
+  shell?: string;
+  cwd?: string;
+  sourceSessionId?: string;
+}
+
+export interface ClosedSession {
+  projectId: string;
+  session: SessionTab;
 }
 
 export interface AttachSessionParams {
@@ -70,6 +84,11 @@ export interface AttachSessionResult {
   replay: string;
   /** UTF-16 output position covered by replay, before replay filtering. */
   outputOffset?: number;
+}
+
+export interface SessionRecovery {
+  history: string[];
+  launch: { command: string; restart: boolean; cwd: string; shell: string } | null;
 }
 
 export interface BackendStatus {
@@ -136,11 +155,16 @@ export type AppRPC = {
       loadWorkspace: { params: {}; response: WorkspaceSnapshot | null };
       saveWorkspace: { params: { workspace: WorkspaceSnapshot }; response: null };
       attachSession: { params: AttachSessionParams; response: AttachSessionResult };
+      getSessionRecovery: { params: { sessionId: string }; response: SessionRecovery };
+      setSessionLaunch: {
+        params: { sessionId: string; command: string; restart: boolean };
+        response: SessionRecovery;
+      };
     };
     messages: {
       ptyInput: { sessionId: string; data: string };
       ptyResize: { sessionId: string; cols: number; rows: number };
-      killSession: { sessionId: string };
+      killSession: { sessionId: string; keepHistory?: boolean };
       focusedSession: { sessionId: string | null };
       windowTheme: { background: string };
     };

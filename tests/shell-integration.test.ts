@@ -47,6 +47,7 @@ async function checkShell(command: string[], failure: string) {
     events.length = 0;
     terminal.write(failure + "\r");
     await until(() => events.some((event) => event.kind === "commandFinished"));
+    expect(events).toContainEqual({ kind: "command", command: failure });
     expect(events.filter((event) => event.kind === "commandFinished")).toMatchObject([
       { kind: "commandFinished", exitCode: 1 },
     ]);

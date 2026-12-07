@@ -1,7 +1,6 @@
-import type { TerminalTheme } from "../shared/rpc-schema";
+import type { ClosedSession, SessionTab, TerminalTheme } from "../shared/rpc-schema";
 import { create } from "zustand";
 import { rpc } from "./rpc";
-import type { SessionTab } from "./session-tabs";
 
 export interface Project {
   id: string;
@@ -50,6 +49,7 @@ const newProject = (): Project => ({
 
 interface WorkspaceState {
   projects: Project[];
+  lastClosedSession?: ClosedSession;
   activeProjectId: string;
   activeSessionId: string;
   panes: Pane[];
@@ -140,6 +140,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   hydrate: (snapshot) => {
     const snap = snapshot as {
       projects?: unknown;
+      lastClosedSession?: ClosedSession;
       activeProjectId?: unknown;
       activeSessionId?: unknown;
       panes?: unknown;
@@ -174,23 +175,44 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           ...project,
           sessions: project.sessions.map((session) => ({
             ...session,
-            cwd: undefined,
+            cwd: typeof session.cwd === "string" ? session.cwd : undefined,
             sourceSessionId: undefined,
           })),
         }))
       : [newProject()];
+    const closed = snap?.lastClosedSession;
+    const archived = closed?.session;
+    const reopenedProject =
+      closed &&
+      typeof archived?.id === "string" &&
+      typeof archived.title === "string" &&
+      !loaded.some((project) => project.sessions.some((session) => session.id === archived.id))
+        ? loaded.find((project) => project.id === closed.projectId)
+        : undefined;
+    if (reopenedProject && archived) {
+      reopenedProject.sessions.push({
+        id: archived.id,
+        title: archived.title,
+        cwd: typeof archived.cwd === "string" ? archived.cwd : undefined,
+        shell: typeof archived.shell === "string" ? archived.shell : undefined,
+      });
+    }
     const snapshotProjectId =
       typeof snap?.activeProjectId === "string" ? snap.activeProjectId : undefined;
     const projectId =
-      snapshotProjectId && loaded.some((p) => p.id === snapshotProjectId)
+      reopenedProject?.id ??
+      (snapshotProjectId && loaded.some((p) => p.id === snapshotProjectId)
         ? snapshotProjectId
-        : loaded[0].id;
+        : loaded[0].id);
     const selectedProject = loaded.find((p) => p.id === projectId) ?? loaded[0];
     const snapshotSessionId =
       typeof snap?.activeSessionId === "string" ? snap.activeSessionId : undefined;
-    const sessionId = selectedProject.sessions.some((s) => s.id === snapshotSessionId)
-      ? snapshotSessionId!
-      : selectedProject.sessions[0].id;
+    const reopenedId = reopenedProject ? archived?.id : undefined;
+    const sessionId =
+      reopenedId ??
+      (selectedProject.sessions.some((s) => s.id === snapshotSessionId)
+        ? snapshotSessionId!
+        : selectedProject.sessions[0].id);
     const seenSessions = new Set<string>();
     const savedPanes = Array.isArray(snap?.panes)
       ? (snap.panes as Pane[]).filter((pane) => {
@@ -206,6 +228,11 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         })
       : [];
     const panes = savedPanes.length ? savedPanes : [{ id: uuid(), sessionId }];
+    if (reopenedId && savedPanes.length) {
+      const activePane = panes.findIndex((pane) => pane.sessionId === snapshotSessionId);
+      const index = Math.max(0, activePane);
+      panes[index] = { ...panes[index], sessionId: reopenedId };
+    }
     const rawSize = snap?.termFontSize;
     const parsedSize =
       typeof rawSize === "number" && Number.isFinite(rawSize)
@@ -218,6 +245,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         : LINE_HEIGHT_DEFAULT;
     set({
       projects: loaded,
+      lastClosedSession: undefined,
       activeProjectId: projectId,
       activeSessionId: sessionId,
       panes,
@@ -295,11 +323,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }),
 
   closeSession: (id) => {
-    const { projects, activeProjectId } = get();
+    const { projects, activeProjectId, lastClosedSession } = get();
     const project = projects.find((p) => p.id === activeProjectId);
     const sessions = project?.sessions ?? [];
-    if (!sessions.some((session) => session.id === id)) return;
-    rpc.send.killSession({ sessionId: id });
+    const session = sessions.find((item) => item.id === id);
+    if (!session) return;
+    rpc.send.killSession({ sessionId: id, keepHistory: true });
+    if (lastClosedSession) rpc.send.killSession({ sessionId: lastClosedSession.session.id });
     const replacement =
       sessions.length === 1 ? newSession(undefined, get().defaultShell) : undefined;
     const next = replacement ?? sessions.find((s) => s.id !== id);
@@ -322,6 +352,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const shouldSwitch = s.activeSessionId === id && nextId;
       return {
         projects: filteredProjects,
+        lastClosedSession: { projectId: activeProjectId, session },
         panes: nextPanes,
         ...(shouldSwitch
           ? {
@@ -349,15 +380,18 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }),
 
   removeProject: (id) => {
-    const { projects, activeProjectId } = get();
+    const { projects, activeProjectId, lastClosedSession } = get();
     const target = projects.find((p) => p.id === id);
     if (!target) return;
     target.sessions.forEach((sess) => rpc.send.killSession({ sessionId: sess.id }));
+    const closed = lastClosedSession?.projectId === id ? lastClosedSession : undefined;
+    if (closed) rpc.send.killSession({ sessionId: closed.session.id });
     const remaining = projects.filter((p) => p.id !== id);
     const fallback = remaining.length ? remaining : [newProject()];
     const isActive = activeProjectId === id;
     set({
       projects: fallback,
+      lastClosedSession: closed ? undefined : lastClosedSession,
       ...(isActive
         ? {
             activeProjectId: fallback[0].id,

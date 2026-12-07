@@ -1,9 +1,19 @@
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
-import type { AgentInfo, AppRPC, AttachSessionResult } from "../shared/rpc-schema";
+import type { AgentInfo, AppRPC, AttachSessionResult, SessionRecovery } from "../shared/rpc-schema";
 import { getAvailableShells } from "./shells";
 import { TerminalMetadata } from "./terminal-metadata";
 import { resolveTerminalLink } from "./terminal-links";
+import {
+  flushSession,
+  loadSession,
+  MAX_COMMAND_LENGTH,
+  MAX_OUTPUT_BUFFER,
+  recordCommand,
+  removeSavedSession,
+  saveSession,
+  type SavedSession,
+} from "./session-store";
 
 interface ShellProcess {
   pid: number;
@@ -17,9 +27,10 @@ interface PtySession {
   decoder: TextDecoder;
   title: string;
   metadata: TerminalMetadata;
+  shell: string;
   cwd: string;
   remote: boolean;
-  outputBuffer: string;
+  saved: SavedSession;
   outputOffset: number;
   pendingOutput: string[];
   flushTimer: ReturnType<typeof setTimeout> | null;
@@ -27,7 +38,7 @@ interface PtySession {
 }
 
 const sessions = new Map<string, PtySession>();
-const MAX_OUTPUT_BUFFER = 200_000;
+const startedSessions = new Set<string>();
 const FLUSH_INTERVAL_MS = 8;
 const ESC = String.fromCharCode(27);
 
@@ -112,12 +123,51 @@ function sessionDirectory(session: PtySession): string | null {
   }
 }
 
+function shellName(shell: string) {
+  return shell
+    .split(/[\\/]/)
+    .pop()
+    ?.toLowerCase()
+    .replace(/\.exe$/, "");
+}
+
+function supportsLaunch(shell: string) {
+  return ["cmd", "powershell", "pwsh", "bash", "zsh"].includes(shellName(shell) ?? "");
+}
+
+function spawnOptions(shell: string, args: string[], command?: string) {
+  const name = shellName(shell);
+  const env = { ...process.env };
+  if (name === "cmd") {
+    env.PROMPT = "$E]777;rhino;cwd;$P$E\\" + (env.PROMPT || "$P$G");
+    if (command) args = ["/k", command];
+  } else if (command && (name === "powershell" || name === "pwsh")) {
+    args = [
+      ...args,
+      "-NoExit",
+      "-EncodedCommand",
+      Buffer.from(command, "utf16le").toString("base64"),
+    ];
+  } else if (command) {
+    env.RHINO_RESTORE_COMMAND = command;
+    args = [
+      ...args,
+      "-ic",
+      'command_to_restore=$RHINO_RESTORE_COMMAND; unset RHINO_RESTORE_COMMAND; eval "$command_to_restore"; exec "$0" "$@"',
+      shell,
+      ...args,
+    ];
+  }
+  return { argv: [shell, ...args], env };
+}
+
 function flushPending(id: string, session: PtySession) {
   session.flushTimer = null;
   if (!session.pendingOutput.length) return;
   const data = session.pendingOutput.join("");
   session.pendingOutput.length = 0;
-  session.outputBuffer = (session.outputBuffer + data).slice(-MAX_OUTPUT_BUFFER);
+  session.saved.output = (session.saved.output + data).slice(-MAX_OUTPUT_BUFFER);
+  saveSession(id, session.saved);
   // Coalesced chunks keep the RPC bridge comfortable at high output rates.
   emit({ kind: "output", sessionId: id, data, offset: session.outputOffset });
 }
@@ -163,19 +213,36 @@ export function attachSession({
       title: existing.title,
       cwd: sessionDirectory(existing),
       replay: stripReplayControlSequences(
-        (existing.outputBuffer + existing.pendingOutput.join("")).slice(-MAX_OUTPUT_BUFFER),
+        (existing.saved.output + existing.pendingOutput.join("")).slice(-MAX_OUTPUT_BUFFER),
       ),
       outputOffset: existing.outputOffset,
     };
   }
 
   const { shell, args } = getShell(shellValue);
-  const source = sourceSessionId ? getSessionDirectory(sourceSessionId) : undefined;
+  const saved = loadSession(sessionId);
+  const remote = Boolean(shellValue?.startsWith("ssh:") || shellName(shell) === "wsl");
+  const source =
+    sourceSessionId && sessions.has(sourceSessionId)
+      ? getSessionDirectory(sourceSessionId)
+      : undefined;
   const sourcePath = source?.uri ? resolveTerminalLink(source.uri, source.cwd) : undefined;
   const inheritedCwd = sourcePath?.kind === "path" ? sourcePath.value : source?.cwd;
-  const safeCwd = shellValue?.startsWith("ssh:")
+  let safeCwd = shellValue?.startsWith("ssh:")
     ? undefined
-    : getWorkingDirectory(inheritedCwd || cwd);
+    : getWorkingDirectory(saved.cwd || inheritedCwd || cwd);
+  let command: string | undefined;
+  let notice = "";
+  const launch = saved.launch;
+  if (!startedSessions.has(sessionId) && launch?.restart) {
+    const launchCwd = getWorkingDirectory(launch.cwd);
+    if (!remote && supportsLaunch(shell) && shell === launch.shell && launchCwd === launch.cwd) {
+      safeCwd = launchCwd;
+      command = launch.command;
+    } else {
+      notice = "Saved launch skipped because its shell or working directory is unavailable.";
+    }
+  }
 
   let terminal: Bun.Terminal | undefined;
   let proc: ShellProcess;
@@ -196,6 +263,10 @@ export function attachSession({
         scheduleFlush(sessionId, session);
         const previousDirectory = session.metadata.workingDirectory;
         for (const event of session.metadata.write(text)) {
+          if (event.kind === "command") {
+            recordCommand(session.saved, event.command);
+            continue;
+          }
           if (event.kind === "title") {
             if (!event.title || event.title === session.title) continue;
             session.title = event.title;
@@ -203,7 +274,9 @@ export function attachSession({
           emit({ ...event, sessionId });
         }
         if (session.metadata.workingDirectory !== previousDirectory) {
-          emit({ kind: "cwd", sessionId, cwd: sessionDirectory(session) });
+          const directory = sessionDirectory(session);
+          if (directory) session.saved.cwd = directory;
+          emit({ kind: "cwd", sessionId, cwd: directory });
         }
       },
       exit(term) {
@@ -212,27 +285,43 @@ export function attachSession({
       },
     });
 
-    proc = Bun.spawn([shell, ...args], {
+    const { argv, env } = spawnOptions(shell, args, command);
+    proc = Bun.spawn(argv, {
       terminal,
       cwd: safeCwd,
+      env,
       stdin: "ignore",
     }) as unknown as ShellProcess;
   } catch (error) {
     terminal?.close();
+    if (command) startedSessions.add(sessionId);
     throw new Error(
       `Unable to spawn ${shell}: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
 
+  if (saved.output || command || notice) {
+    saved.output = (
+      saved.output +
+      "\x1b[?1049l\x1b[!p\r\n" +
+      (notice || (command ? `Restarted command: ${command}` : "Restored session")) +
+      "\r\n"
+    ).slice(-MAX_OUTPUT_BUFFER);
+  }
+  if (command) recordCommand(saved, command);
+  if (safeCwd && !remote) saved.cwd = safeCwd;
+  saveSession(sessionId, saved);
+  startedSessions.add(sessionId);
   const session: PtySession = {
     terminal,
     proc,
     decoder: new TextDecoder("utf-8"),
     title: shell.split(/[\\/]/).pop() || shell,
     metadata: new TerminalMetadata(),
+    shell,
     cwd: safeCwd ?? process.cwd(),
-    remote: Boolean(shellValue?.startsWith("ssh:") || /(?:^|[\\/])wsl(?:\.exe)?$/i.test(shell)),
-    outputBuffer: "",
+    remote,
+    saved,
     outputOffset: 0,
     pendingOutput: [],
     flushTimer: null,
@@ -247,7 +336,56 @@ export function attachSession({
     }, FLUSH_INTERVAL_MS * 4);
   });
 
-  return { title: session.title, cwd: sessionDirectory(session), replay: "", outputOffset: 0 };
+  return {
+    title: session.title,
+    cwd: sessionDirectory(session),
+    replay: stripReplayControlSequences(saved.output),
+    outputOffset: 0,
+  };
+}
+
+export function getSessionRecovery({ sessionId }: { sessionId: string }): SessionRecovery {
+  const { history, launch } = sessions.get(sessionId)?.saved ?? loadSession(sessionId);
+  return { history, launch };
+}
+
+export function setSessionLaunch({
+  sessionId,
+  command,
+  restart,
+}: AppRPC["bun"]["requests"]["setSessionLaunch"]["params"]): SessionRecovery {
+  if (
+    typeof command !== "string" ||
+    command.length > MAX_COMMAND_LENGTH ||
+    [...command].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) ||
+    typeof restart !== "boolean"
+  ) {
+    throw new Error("Enter a single-line launch command");
+  }
+  command = command.trim();
+  const session = sessions.get(sessionId);
+  const saved = session?.saved ?? loadSession(sessionId);
+  const cwd = session && sessionDirectory(session);
+  const previous = saved.launch;
+  if (command && command === previous?.command) {
+    saved.launch = { ...previous, restart };
+  } else if (command) {
+    if (!session || !cwd || !supportsLaunch(session.shell))
+      throw new Error(
+        "Launch commands require a running local Command Prompt, PowerShell, Bash or Zsh terminal",
+      );
+    saved.launch = { command, restart, cwd, shell: session.shell };
+  } else {
+    saved.launch = null;
+  }
+  saveSession(sessionId, saved);
+  try {
+    flushSession(sessionId);
+  } catch (error) {
+    saved.launch = previous;
+    throw error;
+  }
+  return { history: saved.history, launch: saved.launch };
 }
 
 export function writePtyInput(sessionId: string, data: string) {
@@ -267,7 +405,7 @@ export function resizePty(sessionId: string, cols: number, rows: number) {
   }
 }
 
-export function killSession(sessionId: string) {
+function stopSession(sessionId: string) {
   const session = sessions.get(sessionId);
   if (!session) return;
   try {
@@ -278,9 +416,16 @@ export function killSession(sessionId: string) {
   finishSession(sessionId, session);
 }
 
+export function killSession(sessionId: string, keepHistory = false) {
+  stopSession(sessionId);
+  if (keepHistory) return;
+  removeSavedSession(sessionId);
+  startedSessions.delete(sessionId);
+}
+
 export function killAllSessions() {
-  // Copy the key set: killSession mutates the map during iteration.
-  for (const id of Array.from(sessions.keys())) killSession(id);
+  for (const id of sessions.keys()) stopSession(id);
+  startedSessions.clear();
 }
 
 /** Find known local coding agents among descendants of each terminal shell. */

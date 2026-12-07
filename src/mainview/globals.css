@@ -87,6 +87,11 @@ body {
   min-height: 100%;
 }
 
+/* xterm manages scrollback with its own scrollbar in the scrollable element. */
+.xterm .xterm-viewport {
+  overflow: hidden;
+}
+
 @layer base {
   body {
     @apply bg-background text-foreground antialiased;

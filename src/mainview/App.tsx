@@ -56,6 +56,7 @@ export default function App() {
   const [deletingGroup, setDeletingGroup] = useState<string | null>(null);
   const saveGroup = useWorkspaceStore((s) => s.saveGroup);
   const projects = useWorkspaceStore((s) => s.projects);
+  const lastClosedSession = useWorkspaceStore((s) => s.lastClosedSession);
   const activeProjectId = useWorkspaceStore((s) => s.activeProjectId);
   const activeSessionId = useWorkspaceStore((s) => s.activeSessionId);
   const panes = useWorkspaceStore((s) => s.panes);
@@ -163,6 +164,7 @@ export default function App() {
       .saveWorkspace({
         workspace: {
           projects,
+          lastClosedSession,
           activeProjectId,
           activeSessionId,
           panes,
@@ -182,6 +184,7 @@ export default function App() {
     loaded,
     hydrated,
     projects,
+    lastClosedSession,
     activeProjectId,
     activeSessionId,
     panes,
@@ -200,6 +203,20 @@ export default function App() {
   }, [activeSession, project]);
 
   useEffect(() => {
+    if (!panel) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (
+        event.target instanceof Element &&
+        !event.target.closest('#workspace-panel, [aria-controls="workspace-panel"]')
+      ) {
+        setPanel(null);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [panel, setPanel]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         event.defaultPrevented ||
@@ -212,6 +229,15 @@ export default function App() {
         deletingGroup
       )
         return;
+      if (panel && event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (document.activeElement?.closest("#workspace-panel")) {
+          document.querySelector<HTMLButtonElement>('[aria-controls="workspace-panel"]')?.focus();
+        }
+        setPanel(null);
+        return;
+      }
       const mod = event.metaKey || event.ctrlKey;
       if (event.ctrlKey && event.key === "Tab" && sessions.length > 1) {
         event.preventDefault();
@@ -250,11 +276,13 @@ export default function App() {
     activeSessionId,
     addSession,
     closeSession,
+    panel,
     projects,
     sessions,
     split,
     selectSession,
     selectProject,
+    setPanel,
     newOpen,
     settingsOpen,
     editingGroup,
@@ -627,21 +655,15 @@ export default function App() {
             );
           })}
         </div>
-      </main>
-      {panel && (
-        <Suspense
-          fallback={
-            <div className="w-[min(24rem,40vw)] shrink-0 border-l border-border bg-sidebar" />
-          }
-        >
+        {panel && (
           <WorkspacePanel
             key={`${activeSessionId}:${panelCwd}`}
             cwd={panelCwd}
             panel={panel}
             onPanelToggle={setPanel}
           />
-        </Suspense>
-      )}
+        )}
+      </main>
       <Suspense fallback={null}>
         <NewSessionDialog
           open={newOpen}
@@ -652,6 +674,8 @@ export default function App() {
         />
         <SettingsDialog
           open={settingsOpen}
+          session={activeSession}
+          rpc={backendRpc}
           onOpenChange={setSettingsOpen}
           fontSize={termFontSize}
           onFontSizeChange={setTermFontSize}
@@ -676,8 +700,9 @@ function WorkspacePanel({
 }) {
   return (
     <aside
+      id="workspace-panel"
       aria-label="Workspace panel"
-      className="my-1.5 mr-1.5 flex w-[min(24rem,40vw)] shrink-0 flex-col overflow-hidden rounded-lg border border-(--chrome-border) bg-sidebar text-xs text-foreground max-lg:absolute max-lg:top-10 max-lg:right-0 max-lg:bottom-0 max-lg:z-20 max-lg:mt-0 max-lg:w-[min(24rem,calc(100%-12px))] max-lg:shadow-[-12px_8px_32px_#00000026]"
+      className="absolute top-10 right-1.5 bottom-1.5 z-20 flex w-[min(24rem,calc(100%-12px))] flex-col overflow-hidden rounded-lg border border-(--chrome-border) bg-sidebar text-xs text-foreground shadow-[-12px_8px_32px_#00000026]"
     >
       <div className="flex h-9 shrink-0 items-center border-b border-border bg-sidebar px-1.5">
         <div className="flex h-full items-center gap-1">

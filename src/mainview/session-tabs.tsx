@@ -8,15 +8,7 @@ import {
 import { Plus, X, Terminal, ChevronDown, PanelRight, Settings, PanelLeft } from "lucide-react";
 import { AgentIcon } from "./agent-icon";
 import { MachineSelector } from "./machine-selector";
-import type { AgentInfo } from "../shared/rpc-schema";
-
-export interface SessionTab {
-  id: string;
-  title: string;
-  shell?: string;
-  cwd?: string;
-  sourceSessionId?: string;
-}
+import type { AgentInfo, SessionTab } from "../shared/rpc-schema";
 
 interface SessionTabsProps {
   sessions: SessionTab[];
@@ -169,7 +161,8 @@ export function SessionTabs({
           type="button"
           aria-label={panel ? "Close workspace panel" : "Open workspace panel"}
           onClick={() => onPanelToggle?.(panel ? null : "files")}
-          aria-pressed={!!panel}
+          aria-expanded={!!panel}
+          aria-controls={panel ? "workspace-panel" : undefined}
           className={`flex size-6 shrink-0 items-center justify-center focus-visible:outline-2 focus-visible:outline-ring aria-expanded:text-foreground disabled:pointer-events-none disabled:opacity-50 ${panel ? "text-ring" : "text-muted-foreground hover:text-foreground"}`}
           title={panel ? "Close workspace panel" : "Open workspace panel"}
         >

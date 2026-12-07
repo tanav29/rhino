@@ -11,7 +11,13 @@ if [[ -z ${__rhino_integration:-} ]]; then
     printf '\e]133;D;%d\a\e]7;file://localhost%s\a\e]133;A\a' "$rhino_status" "$uri_path"
     return "$rhino_status"
   }
-  __rhino_preexec() { printf '\e]133;C\a'; }
+  __rhino_preexec() {
+    local command=$1
+    command=${command//\%/%25}
+    command=${command//$'\a'/%07}
+    command=${command//$'\e'/%1B}
+    printf '\e]133;C\a\e]777;rhino;command;%s\a' "$command"
+  }
   add-zsh-hook precmd __rhino_precmd
   add-zsh-hook preexec __rhino_preexec
   PS1=${PS1}$'%{\e]133;B\a%}'

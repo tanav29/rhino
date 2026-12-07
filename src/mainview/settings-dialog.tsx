@@ -2,10 +2,12 @@ import { useState } from "react";
 import { getBackendClient } from "./rpc";
 import { useWorkspaceStore } from "./store";
 import { Tabs } from "@base-ui/react/tabs";
-import { Keyboard, Minus, Monitor, Plus, RotateCcw, Terminal } from "lucide-react";
+import { History, Keyboard, Minus, Monitor, Plus, RotateCcw, Terminal } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { BackendSettings } from "./backend-settings";
+import { SessionRecoverySettings } from "./session-recovery-settings";
+import type { RpcClient, SessionTab } from "../shared/rpc-schema";
 import {
   FONT_SIZE_MIN,
   FONT_SIZE_MAX,
@@ -17,6 +19,8 @@ import {
 
 interface SettingsDialogProps {
   open: boolean;
+  session?: SessionTab;
+  rpc: RpcClient;
   onOpenChange: (open: boolean) => void;
   fontSize: number;
   onFontSizeChange: (size: number) => void;
@@ -116,6 +120,8 @@ function Stepper({
 
 export function SettingsDialog({
   open,
+  session,
+  rpc,
   onOpenChange,
   fontSize,
   onFontSizeChange,
@@ -166,8 +172,9 @@ export function SettingsDialog({
           >
             {[
               { value: "terminal", label: "Terminal", icon: Terminal },
+              { value: "session", label: "Session", icon: History },
               { value: "machines", label: "Machines", icon: Monitor },
-              { value: "shortcuts", label: "Keyboard shortcuts", icon: Keyboard },
+              { value: "shortcuts", label: "Shortcuts", icon: Keyboard },
             ].map(({ value, label, icon: Icon }) => (
               <Tabs.Tab
                 key={value}
@@ -305,6 +312,17 @@ export function SettingsDialog({
             </div>
           </Tabs.Panel>
 
+          <Tabs.Panel value="session" className="min-w-0 flex-1 overflow-y-auto bg-background p-4">
+            {open && session && (
+              <SessionRecoverySettings
+                key={session.id}
+                sessionId={session.id}
+                title={session.title}
+                rpc={rpc}
+              />
+            )}
+          </Tabs.Panel>
+
           <Tabs.Panel value="machines" className="min-w-0 flex-1 overflow-y-auto bg-background p-4">
             <h2 className="text-sm font-semibold">Machines</h2>
             <p className="mt-1 mb-3 text-xs leading-relaxed text-muted-foreground">
@@ -317,7 +335,7 @@ export function SettingsDialog({
             value="shortcuts"
             className="min-w-0 flex-1 overflow-y-auto bg-background p-4"
           >
-            <h2 className="text-sm font-semibold">Keyboard shortcuts</h2>
+            <h2 className="text-sm font-semibold">Shortcuts</h2>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
               Navigate groups and terminals from your keyboard.
             </p>

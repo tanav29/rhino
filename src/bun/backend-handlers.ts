@@ -1,6 +1,6 @@
 import { installMarketplaceThemes } from "./themes";
 import { createApiHandlers } from "./api";
-import { attachSession, listAgents } from "./sessions";
+import { attachSession, getSessionRecovery, listAgents, setSessionLaunch } from "./sessions";
 import { loadWorkspace, saveWorkspace } from "./workspace-store";
 import type { WorkspaceSnapshot } from "../shared/rpc-schema";
 
@@ -9,6 +9,8 @@ export function createBackendHandlers() {
     ...createApiHandlers(),
     installMarketplaceThemes,
     attachSession,
+    getSessionRecovery,
+    setSessionLaunch,
     listAgents,
     loadWorkspace,
     saveWorkspace: ({ workspace }: { workspace: WorkspaceSnapshot }) => {
