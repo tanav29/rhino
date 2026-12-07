@@ -5,10 +5,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Plus, X, Terminal, ChevronDown, PanelRight, Settings, PanelLeft } from "lucide-react";
+import { Plus, X, Terminal, ChevronDown, PanelRight, PanelLeft } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { AgentIcon } from "./agent-icon";
-import { MachineSelector } from "./machine-selector";
+import { agentDisplayName } from "./agent-names";
 import type { AgentInfo, SessionTab } from "../shared/rpc-schema";
 
 interface SessionTabsProps {
@@ -21,7 +21,6 @@ interface SessionTabsProps {
   shells: { name: string; value: string }[];
   panel?: "files" | "git" | null;
   onPanelToggle?: (panel: "files" | "git" | null) => void;
-  onSettings?: () => void;
   sidebarCollapsed: boolean;
   onSidebarToggle: () => void;
 }
@@ -39,7 +38,6 @@ export function SessionTabs({
   shells,
   panel,
   onPanelToggle,
-  onSettings,
   sidebarCollapsed,
   onSidebarToggle,
 }: SessionTabsProps) {
@@ -72,11 +70,13 @@ export function SessionTabs({
         {sessions.map((session) => {
           const active = session.id === activeId;
           const executable = session.title.split(/[\\/]/).pop()?.toLowerCase();
-          const title =
-            shells.find((shell) => shell.value.split(/[\\/]/).pop()?.toLowerCase() === executable)
-              ?.name ?? session.title;
           const agentInfo = agents.find((item) => item.sessionId === session.id);
           const agent = agentInfo?.name ?? session.title.match(agentTitle)?.[1];
+          const title = agent
+            ? agentDisplayName(agent)
+            : (shells.find(
+                (shell) => shell.value.split(/[\\/]/).pop()?.toLowerCase() === executable,
+              )?.name ?? session.title);
           return (
             <div
               key={session.id}
@@ -90,7 +90,9 @@ export function SessionTabs({
               <button
                 type="button"
                 onClick={() => onSelect(session.id)}
-                aria-label={agent ? `${agent}: ${title}` : undefined}
+                aria-label={
+                  agent && title !== session.title ? `${title}: ${session.title}` : undefined
+                }
                 title={session.cwd ? `${session.title} — ${session.cwd}` : session.title}
                 aria-pressed={active}
                 className="flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left"
@@ -155,16 +157,6 @@ export function SessionTabs({
         </DropdownMenu>
       </div>
       <div className="ml-auto flex shrink-0 items-center pl-2">
-        <button
-          type="button"
-          aria-label="Settings"
-          onClick={() => onSettings?.()}
-          className="flex size-6 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-expanded:text-foreground disabled:pointer-events-none disabled:opacity-50"
-          title="Settings"
-        >
-          <Settings size={14} strokeWidth={1.8} />
-        </button>
-        <MachineSelector />
         <button
           type="button"
           aria-label={panel ? "Close workspace panel" : "Open workspace panel"}

@@ -1,8 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Plus, Trash2, Folder, X, Pencil, Ellipsis } from "lucide-react";
+import { Plus, Trash2, Folder, X, Pencil, Ellipsis, Settings } from "lucide-react";
 import { appThemeVariables, applyAppTheme } from "./app-theme";
 import { SessionTabs } from "./session-tabs";
 import { AgentIcon } from "./agent-icon";
+import { agentDisplayName } from "./agent-names";
+import { MachineSelector } from "./machine-selector";
 import { SessionView } from "./session-view";
 import { backendConnections, desktopRpc, getBackendClient, getConnection } from "./rpc";
 import type { AgentInfo } from "../shared/rpc-schema";
@@ -470,12 +472,13 @@ export default function App() {
                 );
                 const session = group?.sessions.find((s) => s.id === agent.sessionId);
                 if (!group || !session) return null;
+                const name = agentDisplayName(agent.name);
                 return (
                   <button
                     key={`${agent.sessionId}-${agent.name}`}
                     type="button"
-                    title={agent.name}
-                    aria-label={`${agent.name}: ${session.title}`}
+                    title={session.title}
+                    aria-label={name !== session.title ? `${name}: ${session.title}` : undefined}
                     onClick={() => {
                       selectProject(group.id);
                       selectSession(agent.sessionId);
@@ -485,7 +488,7 @@ export default function App() {
                     <span className="flex min-w-0 flex-1 items-center gap-2">
                       <AgentIcon name={agent.name} />
                       <span className="min-w-0 truncate text-[11px] text-muted-foreground">
-                        {session.title}
+                        {name}
                       </span>
                     </span>
                   </button>
@@ -494,6 +497,18 @@ export default function App() {
             </div>
           </div>
         )}
+        <div className="flex shrink-0 items-center gap-1 border-t border-sidebar-border px-2 py-1.5">
+          <button
+            type="button"
+            aria-label="Settings"
+            onClick={() => setSettingsOpen(true)}
+            className="flex size-6 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            title="Settings"
+          >
+            <Settings size={14} strokeWidth={1.8} />
+          </button>
+          <MachineSelector />
+        </div>
       </aside>
       {!sidebarCollapsed && (
         <button
@@ -605,7 +620,6 @@ export default function App() {
           shells={shells}
           panel={panel}
           onPanelToggle={setPanel}
-          onSettings={() => setSettingsOpen(true)}
           sidebarCollapsed={sidebarCollapsed}
           onSidebarToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
         />

@@ -428,6 +428,14 @@ export function killAllSessions() {
   startedSessions.clear();
 }
 
+const agentExecutable =
+  /(?:^|[\s/\\"'])(claude|codex|gemini|opencode|aider|copilot)(?:\.exe|\.cmd|\.js)?(?=$|[\s"'])/i;
+const piExecutable =
+  /^(?:"[^"]*[/\\]|'[^']*[/\\]|[^\s"']*[/\\]|["']?)pi(?:\.exe|\.cmd)?(?=$|[\s"'])/i;
+// npm shims invoke Node with Pi's CLI path in the process command line.
+const piCli =
+  /(?:^|[/\\])@(?:earendil-works|mariozechner)[/\\]pi-coding-agent[/\\]dist[/\\](?:bundle[/\\])?cli\.js(?=$|[\s"'])/i;
+
 /** Find known local coding agents among descendants of each terminal shell. */
 export async function listAgents(): Promise<AgentInfo[]> {
   if (!sessions.size) return [];
@@ -471,17 +479,17 @@ export async function listAgents(): Promise<AgentInfo[]> {
     const byPid = new Map(processes.map((p) => [p.pid, p]));
     const roots = new Map([...sessions].map(([id, session]) => [session.proc.pid, id]));
     for (const process of processes) {
-      const match = process.command.match(
-        /(?:^|[\s/\\"'])((?:claude|codex|gemini|opencode|aider|copilot))(?:\.exe|\.cmd|\.js)?(?=$|[\s"'])/i,
-      );
-      if (!match) continue;
+      const name =
+        piExecutable.test(process.command) || piCli.test(process.command)
+          ? "pi"
+          : process.command.match(agentExecutable)?.[1]?.toLowerCase();
+      if (!name) continue;
       let parent = process.parent;
       const visited = new Set<number>();
       while (parent && !visited.has(parent)) {
         visited.add(parent);
         const sessionId = roots.get(parent);
         if (sessionId) {
-          const name = match[1].toLowerCase();
           if (!result.some((item) => item.sessionId === sessionId && item.name === name))
             result.push(sessions.get(sessionId)!.metadata.agent(sessionId, name));
           break;
