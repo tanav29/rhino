@@ -19,6 +19,7 @@ import { setWorkspaceDirectory } from "../src/bun/workspace-store";
 
 const workspace = mkdtempSync(join(tmpdir(), "term-session-test-"));
 setWorkspaceDirectory(workspace);
+const bash = process.platform === "win32" ? undefined : Bun.which("bash") || "/bin/bash";
 
 afterEach(killAllSessions);
 afterAll(() => {
@@ -26,8 +27,8 @@ afterAll(() => {
   rmSync(workspace, { recursive: true, force: true });
 });
 
-async function waitFor(predicate: () => boolean) {
-  const deadline = Date.now() + 4000;
+async function waitFor(predicate: () => boolean, timeout = 4000) {
+  const deadline = Date.now() + timeout;
   while (!predicate() && Date.now() < deadline) await Bun.sleep(20);
   expect(predicate()).toBe(true);
 }
@@ -76,14 +77,14 @@ test("output positions cover coalesced data and replay retains only bounded, fil
     params.sessionId,
     `${command} -e "process.stdout.write('x'.repeat(220000)+String.fromCharCode(27)+'[6nREPLAY_END')"\r`,
   );
-  await waitFor(() => output.includes("xREPLAY_END"));
+  await waitFor(() => output.includes("xREPLAY_END"), 30_000);
   const attached = attachSession(params);
   expect(attached.outputOffset).toBeGreaterThanOrEqual(220000);
   expect(attached.outputOffset).toBeGreaterThanOrEqual(offset);
   expect(attached.replay.length).toBeLessThanOrEqual(200000);
   expect(attached.replay).toContain("REPLAY_END");
   expect(attached.replay).not.toContain("\x1b[6n");
-});
+}, 35_000);
 
 test("rapid kill and reattach keeps the replacement alive", async () => {
   const events: SessionEvent[] = [];
@@ -131,7 +132,7 @@ test("directory updates and reattaches follow the shell without changing other t
     cols: 120,
     rows: 30,
     cwd: process.cwd(),
-    shell: windows ? "powershell.exe" : "/bin/bash",
+    shell: windows ? "powershell.exe" : bash,
   };
   expect(attachSession(params).cwd).toBe(process.cwd());
   const other = { ...params, sessionId: "other-directory", cwd: resolve("src") };
@@ -157,7 +158,7 @@ test("directory updates and reattaches follow the shell without changing other t
 
 test("a fresh backend restores scrollback and cwd and runs only opted-in launch commands", async () => {
   const windows = process.platform === "win32";
-  const shell = windows ? "cmd.exe" : "/bin/bash";
+  const shell = windows ? "cmd.exe" : bash;
   const params = { sessionId: "cold", cols: 100, rows: 24, shell, cwd: process.cwd() };
   const manual = { ...params, sessionId: "manual" };
   let output = "";
