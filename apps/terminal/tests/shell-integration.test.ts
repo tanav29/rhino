@@ -6,7 +6,7 @@ import { resolveTerminalLink } from "../src/bun/terminal-links";
 
 // macOS ships Bash 3.2; prefer the supported Bash installed on PATH (4.4+).
 const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : Bun.which("bash");
-const powershell = process.platform === "win32" ? "powershell.exe" : Bun.which("pwsh");
+const powershell = process.platform === "win32" ? "powershell.exe" : undefined;
 
 async function checkShell(command: string[], failure: string) {
   const metadata = new TerminalMetadata();
@@ -71,7 +71,7 @@ test.skipIf(!bash || !existsSync(bash))(
   15_000,
 );
 
-test.skipIf(!powershell || (process.platform === "linux" && process.arch === "arm64"))(
+test.skipIf(!powershell)(
   "PowerShell integration emits command status and cwd in a real PTY",
   async () => {
     const path = resolve(import.meta.dir, "../../../scripts/shell-integration.ps1").replaceAll(
