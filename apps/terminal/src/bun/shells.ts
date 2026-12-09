@@ -55,8 +55,10 @@ function getWindowsShells(): AvailableShell[] {
 
 export function getAvailableShells(): AvailableShell[] {
   if (os.platform() === "win32") return getWindowsShells();
+  const bash = Bun.which("bash") || "/bin/bash";
+  const zsh = Bun.which("zsh") || "/bin/zsh";
   return [
-    { name: "Bash", value: "/bin/bash", args: [] },
-    { name: "Zsh", value: "/bin/zsh", args: [] },
+    { name: "Bash", value: bash, args: [] },
+    { name: "Zsh", value: zsh, args: [] },
   ];
 }

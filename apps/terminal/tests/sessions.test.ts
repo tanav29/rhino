@@ -75,16 +75,16 @@ test("output positions cover coalesced data and replay retains only bounded, fil
   const command = process.platform === "win32" ? `"${process.execPath}"` : `'${executable}'`;
   writePtyInput(
     params.sessionId,
-    `${command} -e "process.stdout.write('x'.repeat(220000)+String.fromCharCode(27)+'[6nREPLAY_END')"\r`,
+    `${command} -e "process.stdout.write('x'.repeat(220000)+String.fromCharCode(27)+'[6n'+String.fromCharCode(82,69,80,76,65,89,95,69,78,68))"\r`,
   );
-  await waitFor(() => output.includes("xREPLAY_END"), 30_000);
+  await waitFor(() => output.includes("REPLAY_END"), 10_000);
   const attached = attachSession(params);
   expect(attached.outputOffset).toBeGreaterThanOrEqual(220000);
   expect(attached.outputOffset).toBeGreaterThanOrEqual(offset);
   expect(attached.replay.length).toBeLessThanOrEqual(200000);
   expect(attached.replay).toContain("REPLAY_END");
   expect(attached.replay).not.toContain("\x1b[6n");
-}, 35_000);
+}, 15_000);
 
 test("rapid kill and reattach keeps the replacement alive", async () => {
   const events: SessionEvent[] = [];
