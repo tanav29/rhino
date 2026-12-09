@@ -135,8 +135,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           BUILD_RESULT: ${{ needs.build.result }}
         run: |
-          shopt -s nullglob
-          files=(release-artifacts/*)
+          mapfile -d '' files < <(find release-artifacts -type f -print0)
           if (( ${#files[@]} == 0 )); then
             echo "::error::No successful builds produced release files."
             exit 1
