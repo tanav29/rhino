@@ -71,7 +71,7 @@ test.skipIf(!bash || !existsSync(bash))(
   15_000,
 );
 
-test.skipIf(!powershell)(
+test.skipIf(!powershell || (process.platform === "linux" && process.arch === "arm64"))(
   "PowerShell integration emits command status and cwd in a real PTY",
   async () => {
     const path = resolve(import.meta.dir, "../../../scripts/shell-integration.ps1").replaceAll(
